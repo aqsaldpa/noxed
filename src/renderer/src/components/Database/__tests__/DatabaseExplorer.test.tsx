@@ -985,3 +985,24 @@ describe('DatabaseExplorer — multiple statements and selection', () => {
     expect(query).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('DatabaseExplorer — statements without result sets', () => {
+  it('shows OK for the last of several GRANTs without clicking a tab', async () => {
+    const query = vi.fn().mockResolvedValue({ columns: [], rows: [], rowCount: 0, duration: 9 })
+    const { api } = await renderConnected({ dbType: 'mysql', databaseName: 'appdb' }, { query })
+    await runSql(api, "GRANT SELECT ON a TO 'u'@'h';\nGRANT SELECT ON b TO 'u'@'h';")
+    await screen.findByRole('tablist', { name: 'Statement results' })
+    expect(await screen.findByText(/OK · 0 rows affected/)).toBeTruthy()
+  })
+
+  it('drops statement tabs together with the results when the database changes', async () => {
+    const query = vi.fn().mockResolvedValue({ columns: [], rows: [], rowCount: 0, duration: 9 })
+    const { api } = await renderConnected({ dbType: 'mysql', databaseName: 'appdb' }, { query })
+    await runSql(api, 'GRANT SELECT ON a TO u; GRANT SELECT ON b TO u;')
+    await screen.findByRole('tablist', { name: 'Statement results' })
+    fireEvent.click(await screen.findByText('Databases (2)'))
+    fireEvent.click(screen.getByText('analytics'))
+    await waitFor(() => expect(screen.queryByRole('tablist', { name: 'Statement results' })).toBeNull())
+    expect(screen.getByText('Click a table to browse, or write a query')).toBeTruthy()
+  })
+})

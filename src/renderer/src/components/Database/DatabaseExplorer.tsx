@@ -119,7 +119,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
     clientId, dbType: sqlDialect, initial: session?.databaseName ?? '', notify: showToast,
     onSwitched: () => {
       // Rows, columns and edits from the old database must not leak into the new one.
-      setActiveTable(null); setBrowsingTable(null); setResults(null); setTableColumns({}); setPrimaryKeys({}); setTableFilter('')
+      setActiveTable(null); setBrowsingTable(null); setResults(null); setStatementRuns(null); setQueryError(null); setTableColumns({}); setPrimaryKeys({}); setTableFilter('')
       refreshTables()
     },
   })
