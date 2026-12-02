@@ -8,7 +8,10 @@ import ExplainTreeView, { parseExplainJson, type ExplainNode } from './ExplainTr
 import type { ActivePanel, QueryResult, ResultSort, TableColumn } from './types'
 import ExplorerToolbar from './ExplorerToolbar'
 import ResultsTabsBar from './ResultsTabsBar'
-import { isMysqlFamily, selectRows, toEditable } from '../../lib/dbSql'
+import { isMysqlFamily, selectRows, splitStatements, toEditable } from '../../lib/dbSql'
+import { computeRowDiff } from './rowDiff'
+import { runStatements, type StatementRun } from './statementRuns'
+import StatementResultsBar from './StatementResultsBar'
 import { useDatabaseSwitcher } from './useDatabaseSwitcher'
 import DatabasePicker from './DatabasePicker'
 import { useTableEditing } from './useTableEditing'
@@ -20,26 +23,6 @@ import { ipcErrorMessage } from '../../lib/format'
 import { Activity, AlertTriangle, Database, Loader2, Pin } from 'lucide-react'
 
 interface SavedQuery { sql: string; label: string; ts: number }
-
-/* ── Watch mode diff ──────────────────────────────────────────────────── */
-
-function computeRowDiff(prev: QueryResult | null, next: QueryResult): Set<string> {
-  if (!prev) return new Set()
-  const changes = new Set<string>()
-  const maxRows = Math.max(prev.rows.length, next.rows.length)
-  for (let i = 0; i < maxRows; i++) {
-    const oldRow = prev.rows[i]
-    const newRow = next.rows[i]
-    if (!oldRow && newRow) {
-      next.columns.forEach(col => changes.add(`${i}-${col}`))
-    } else if (oldRow && newRow) {
-      for (const col of next.columns) {
-        if (toEditable(newRow[col]) !== toEditable(oldRow[col])) changes.add(`${i}-${col}`)
-      }
-    }
-  }
-  return changes
-}
 
 /* ── Main component ───────────────────────────────────────────────────── */
 
@@ -59,6 +42,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
   const [exportOpen, setExportOpen] = useState(false)
   const [sql, setSql] = useState('')
   const [results, setResults] = useState<QueryResult | null>(null)
+  const [statementRuns, setStatementRuns] = useState<{ runs: StatementRun[]; total: number; active: number } | null>(null)
   const [queryError, setQueryError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
   const [history, setHistory] = useState<{ sql: string; ts: number; duration?: number; rows?: number }[]>([])
@@ -159,15 +143,30 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
   // for free-form SQL, which is never editable. Only the latest run's
   // response is shown, so a slow earlier query can't pair its rows with
   // another table.
+  function pickStatement(runs: StatementRun[], total: number, active: number) {
+    setStatementRuns({ runs, total, active }); setResults(runs[active].result ?? null); setQueryError(runs[active].error ?? null)
+  }
+
   async function runQuery(query?: string, addToHistory = true, table: string | null = null) {
-    const q = (query || sql).trim(); if (!clientId || !q) return
+    const el = editorRef.current
+    // With text selected in the editor, only the selection runs.
+    const picked = !query && el && el.selectionEnd > el.selectionStart ? sql.slice(el.selectionStart, el.selectionEnd) : (query || sql)
+    const q = picked.trim(); if (!clientId || !q) return
+    const statements = table ? [q] : splitStatements(q, sqlDialect)
     const run = ++queryRunRef.current
     // A watch keeps re-running its own query; a new run replaces it.
     if (watchTimerRef.current) stopWatch()
     setBrowsingTable(table)
-    setRunning(true); setQueryError(null); setResults(null); setSelectedRow(null); editing.cancelEdit(); setResultSort(null); setActivePanel('results')
+    setRunning(true); setQueryError(null); setResults(null); setStatementRuns(null); setSelectedRow(null); editing.cancelEdit(); setResultSort(null); setActivePanel('results')
     try {
-      const result = await window.api.database.query(clientId, q)
+      if (statements.length > 1) {
+        const runs = await runStatements(statements, (s) => window.api.database.query(clientId, s))
+        if (run !== queryRunRef.current) return
+        pickStatement(runs, statements.length, runs.length - 1)
+        if (addToHistory) setHistory(prev => [{ sql: q, ts: Date.now(), rows: runs.length }, ...prev.slice(0, 99)])
+        return
+      }
+      const result = await window.api.database.query(clientId, statements[0] ?? q)
       if (run !== queryRunRef.current) return
       setResults(result)
       if (addToHistory) setHistory(prev => [{ sql: q, ts: Date.now(), duration: result.duration, rows: result.rowCount }, ...prev.slice(0, 99)])
@@ -382,6 +381,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
           {/* ── Results ──────────────────────────────────────────────── */}
           {activePanel === 'results' && <>
             <div style={{ flex: '1 1 0', minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+              {statementRuns && <StatementResultsBar runs={statementRuns.runs} total={statementRuns.total} active={statementRuns.active} onPick={(i) => pickStatement(statementRuns.runs, statementRuns.total, i)} />}
               {queryError && (
                 <div className="flex-1 min-h-0 flex items-center justify-center p-6">
                   <div className="max-w-2xl w-full flex items-start gap-2 rounded-md px-4 py-3" style={{ background: 'rgba(239,68,68,0.04)', border: '1px solid rgba(239,68,68,0.1)' }}>

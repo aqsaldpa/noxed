@@ -17,6 +17,9 @@
   --nox-active-t: #3B5CCC;
   /* Danger: text on surfaces, and a fill that carries white text (both ≥ 4.5:1) */
   --nox-danger-text: #B91C1C;
+  --nox-success-text: #15803D;
+  --nox-selection-bg: rgba(59,92,204,0.25);
+  --nox-selection-text: #1A1D26;
   --nox-danger-bg:   #B91C1C;
 
   /* Syntax highlighting (CodeEditor) */
@@ -43,6 +46,9 @@ html.dark {
   --nox-active:   #1C2D5E;
   --nox-active-t: #79A0FF;
   --nox-danger-text: #FF7B72;
+  --nox-success-text: #3FB950;
+  --nox-selection-bg: rgba(59,92,204,0.75);
+  --nox-selection-text: #FFFFFF;
   --nox-danger-bg:   #B62324;
 
   /* Syntax highlighting (CodeEditor) */
@@ -74,8 +80,8 @@ html.dark {
   }
 
   ::selection {
-    background: rgba(59,92,204,0.25);
-    color: #1A1D26;
+    background: var(--nox-selection-bg);
+    color: var(--nox-selection-text);
   }
 
   ::-webkit-scrollbar { width: 5px; height: 5px; }

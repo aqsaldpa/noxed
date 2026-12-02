@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bindPlaceholder, buildDelete, coerceForColumn, coerceLike, buildInsert, buildUpdate, quoteIdent, selectRows, toEditable, toParam } from '../dbSql'
+import { bindPlaceholder, buildDelete, coerceForColumn, coerceLike, buildInsert, buildUpdate, quoteIdent, selectRows, splitStatements, toEditable, toParam } from '../dbSql'
 
 describe('quoteIdent / bindPlaceholder', () => {
   it('quotes per dialect and escapes embedded quotes', () => {
@@ -112,5 +112,29 @@ describe('SQL Server and SQLite', () => {
   it('uses double quotes and ? for SQLite', () => {
     expect(bindPlaceholder('sqlite', 4)).toBe('?')
     expect(buildDelete('t', ['id'], { id: 1 }, 'sqlite')).toEqual({ sql: 'DELETE FROM "t" WHERE "id" = ?', params: [1] })
+  })
+})
+
+describe('splitStatements', () => {
+  it('splits on semicolons and drops empty statements', () => {
+    expect(splitStatements("GRANT SELECT ON a TO 'u'@'h';\nGRANT SELECT ON b TO 'u'@'h';\n", 'mysql'))
+      .toEqual(["GRANT SELECT ON a TO 'u'@'h'", "GRANT SELECT ON b TO 'u'@'h'"])
+    expect(splitStatements('SELECT 1', 'mysql')).toEqual(['SELECT 1'])
+    expect(splitStatements(' ;; ', 'mysql')).toEqual([])
+  })
+
+  it('ignores semicolons inside quotes, identifiers and comments', () => {
+    const script = "SELECT 'a;b', \"c;d\", `e;f` FROM t -- x;y\n; /* p;q */ SELECT 'it\\'s;ok'"
+    expect(splitStatements(script, 'mysql')).toEqual([
+      "SELECT 'a;b', \"c;d\", `e;f` FROM t -- x;y",
+      "/* p;q */ SELECT 'it\\'s;ok'",
+    ])
+  })
+
+  it('treats # as a comment only for mysql, and keeps dollar-quoted scripts whole', () => {
+    expect(splitStatements('SELECT 1 # a;b\n', 'mysql')).toEqual(['SELECT 1 # a;b'])
+    expect(splitStatements("SELECT data #> '{a}'; SELECT 2", 'postgresql')).toEqual(["SELECT data #> '{a}'", 'SELECT 2'])
+    const fn = 'CREATE FUNCTION f() RETURNS int AS $$ BEGIN RETURN 1; END $$ LANGUAGE plpgsql;'
+    expect(splitStatements(fn, 'postgresql')).toEqual([fn])
   })
 })

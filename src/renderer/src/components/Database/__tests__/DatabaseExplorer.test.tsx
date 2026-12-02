@@ -949,3 +949,39 @@ describe('DatabaseExplorer — mysql database list', () => {
     expect(api.database.databases).not.toHaveBeenCalled()
   })
 })
+
+describe('DatabaseExplorer — multiple statements and selection', () => {
+  const grantOk = { columns: [], rows: [], rowCount: 0, duration: 4 }
+
+  it('runs each statement and shows a result tab per statement', async () => {
+    const query = vi.fn().mockImplementation((_id: string, q: string) => Promise.resolve(q.startsWith('GRANT') ? grantOk : usersResult))
+    const { api } = await renderConnected({ dbType: 'mysql' }, { query })
+    await runSql(api, "GRANT SELECT ON a TO 'u'@'h';\nSELECT * FROM users;")
+    await screen.findByRole('tablist', { name: 'Statement results' })
+    expect(query).toHaveBeenNthCalledWith(1, 'db-1', "GRANT SELECT ON a TO 'u'@'h'")
+    expect(query).toHaveBeenNthCalledWith(2, 'db-1', 'SELECT * FROM users')
+    expect(await screen.findByText('alice')).toBeTruthy()
+    fireEvent.click(screen.getAllByRole('tab')[0])
+    expect(await screen.findByText(/OK · 0 rows affected/)).toBeTruthy()
+  })
+
+  it('stops at the first failing statement and says how many did not run', async () => {
+    const query = vi.fn().mockResolvedValueOnce(grantOk).mockRejectedValueOnce(new Error('syntax error near GRNT')).mockResolvedValue(grantOk)
+    const { api } = await renderConnected({ dbType: 'mysql' }, { query })
+    await runSql(api, 'GRANT SELECT ON a TO u; GRNT x; GRANT SELECT ON b TO u;')
+    expect(await screen.findByText('syntax error near GRNT')).toBeTruthy()
+    expect(screen.getByText('1 not run')).toBeTruthy()
+    expect(query).toHaveBeenCalledTimes(2)
+  })
+
+  it('runs only the selected text when part of the editor is selected', async () => {
+    const query = vi.fn().mockResolvedValue(usersResult)
+    await renderConnected({ dbType: 'mysql' }, { query })
+    const box = editor()
+    fireEvent.change(box, { target: { value: 'SELECT 1;\nSELECT * FROM users;' } })
+    box.setSelectionRange(10, 29)
+    fireEvent.click(screen.getByText('Run'))
+    await waitFor(() => expect(query).toHaveBeenCalledWith('db-1', 'SELECT * FROM users'))
+    expect(query).toHaveBeenCalledTimes(1)
+  })
+})

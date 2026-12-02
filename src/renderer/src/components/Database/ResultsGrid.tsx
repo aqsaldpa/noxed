@@ -86,7 +86,7 @@ export default function ResultsGrid({ results, sortedRows, resultSort, onToggleS
             ))}
           </tbody>
         </table>
-        {sortedRows.length === 0 && <div className="flex items-center justify-center py-12"><p className="text-[11px]" style={{ color: 'var(--nox-text-3)' }}>No rows</p></div>}
+        {sortedRows.length === 0 && <div className="flex items-center justify-center py-12"><p className="text-[11px]" style={{ color: results.columns.length === 0 ? 'var(--nox-success-text)' : 'var(--nox-text-3)' }}>{results.columns.length === 0 ? `OK · ${results.rowCount} ${results.rowCount === 1 ? 'row' : 'rows'} affected · ${results.duration} ms` : 'No rows'}</p></div>}
       </div>
     </div>
   )

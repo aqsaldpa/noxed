@@ -138,3 +138,42 @@ export function toEditable(v: unknown): string {
       return safeJson(v)
   }
 }
+
+/**
+ * Splits a script into statements on `;`, ignoring semicolons inside quotes,
+ * backtick identifiers and comments. Empty statements are dropped and a
+ * trailing `;` is optional. `#` starts a comment only in MySQL/MariaDB, and
+ * a script with Postgres dollar quoting is left whole rather than guessed at.
+ */
+export function splitStatements(script: string, dbType: string): string[] {
+  if (script.includes('$$')) return script.trim() ? [script.trim()] : []
+  const hashComments = isMysqlFamily(dbType)
+  const out: string[] = []
+  let start = 0
+  let i = 0
+  const push = (end: number) => {
+    const stmt = script.slice(start, end).trim()
+    if (stmt) out.push(stmt)
+  }
+  while (i < script.length) {
+    const ch = script[i]
+    const next = script[i + 1]
+    if (ch === "'" || ch === '"' || ch === '`') {
+      i++
+      while (i < script.length && script[i] !== ch) i += script[i] === '\\' && ch !== '`' ? 2 : 1
+      i++
+    } else if ((ch === '-' && next === '-') || (ch === '#' && hashComments)) {
+      while (i < script.length && script[i] !== '\n') i++
+    } else if (ch === '/' && next === '*') {
+      const end = script.indexOf('*/', i + 2)
+      i = end === -1 ? script.length : end + 2
+    } else if (ch === ';') {
+      push(i)
+      start = ++i
+    } else {
+      i++
+    }
+  }
+  push(script.length)
+  return out
+}
