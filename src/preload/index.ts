@@ -105,6 +105,7 @@ contextBridge.exposeInMainWorld('api', {
     tables: (id: string) => ipcRenderer.invoke('db:tables', id),
     databases: (id: string) => ipcRenderer.invoke('db:databases', id),
     useDatabase: (id: string, name: string) => ipcRenderer.invoke('db:useDatabase', id, name),
+    tableStats: (id: string) => ipcRenderer.invoke('db:tableStats', id),
     tableInfo: (id: string, table: string) => ipcRenderer.invoke('db:tableInfo', id, table),
     schema: (id: string) => ipcRenderer.invoke('db:schema', id),
     exportTable: (id: string, table: string, format: 'csv' | 'json' | 'sql') => ipcRenderer.invoke('db:exportTable', id, table, format),

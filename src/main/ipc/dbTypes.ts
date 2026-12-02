@@ -27,9 +27,26 @@ export interface DbConnection {
   /** Inserts all rows in one transaction; any failure rolls the whole import back. */
   insertRows: (table: string, columns: string[], rows: CellValue[][]) => Promise<number>
   /** Databases on the server this login can see. Only engines that can switch database implement it. */
-  listDatabases?: () => Promise<string[]>
+  listDatabases?: () => Promise<DatabaseSummary[]>
   /** Points the connection at another database on the same server. */
   useDatabase?: (name: string) => Promise<void>
+  /** Approximate row counts and on-disk sizes of the current database's tables. */
+  getTableStats?: () => Promise<TableStat[]>
+}
+
+export interface DatabaseSummary {
+  name: string
+  tables: number
+  /** Data plus indexes, as the server estimates it. */
+  bytes: number
+}
+
+export interface TableStat {
+  name: string
+  /** An estimate for InnoDB; null for views. */
+  rows: number | null
+  bytes: number
+  engine: string | null
 }
 
 export interface ForeignKey {

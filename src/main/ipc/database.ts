@@ -276,8 +276,13 @@ export function registerDatabaseHandlers(): void {
     if (!conn.listDatabases || !conn.useDatabase) throw new ValidationError('This database type cannot switch databases')
     // Only databases the server lists for this login, so a typo or a crafted
     // name fails here instead of as a driver error mid-switch.
-    if (!(await conn.listDatabases()).includes(name)) throw new NotFoundError('Database')
+    if (!(await conn.listDatabases()).some((d) => d.name === name)) throw new NotFoundError('Database')
     await conn.useDatabase(name)
+  })
+
+  ipcMain.handle('db:tableStats', async (event, rawId: unknown) => {
+    const conn = requireOwnedConn(event, rawId)
+    return conn.getTableStats ? conn.getTableStats() : []
   })
 
   ipcMain.handle('db:tableInfo', async (event, rawId: unknown, table: unknown) => {

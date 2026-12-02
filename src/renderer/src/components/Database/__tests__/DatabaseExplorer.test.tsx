@@ -53,8 +53,9 @@ function setup(sessionOverrides: Record<string, any> = {}, dbOverrides: Record<s
       query: routedQuery(),
       tables: vi.fn().mockResolvedValue(['users', 'orders', 'audit_log']),
       tableInfo: vi.fn().mockResolvedValue(tableInfoResult),
-      databases: vi.fn().mockResolvedValue(['appdb', 'analytics']),
+      databases: vi.fn().mockResolvedValue([{ name: 'appdb', tables: 3, bytes: 2_000_000 }, { name: 'analytics', tables: 2, bytes: 5_000 }]),
       useDatabase: vi.fn().mockResolvedValue(undefined),
+      tableStats: vi.fn().mockResolvedValue([]),
       ...dbOverrides,
     },
   })
@@ -932,6 +933,14 @@ describe('DatabaseExplorer — mysql database list', () => {
     await screen.findByText('Tables (2)')
     expect(api.database.useDatabase).toHaveBeenCalledWith('db-1', 'analytics')
     expect(screen.getByText('events')).toBeTruthy()
+  })
+
+  it('shows database sizes and table row estimates', async () => {
+    const tableStats = vi.fn().mockResolvedValue([{ name: 'users', rows: 18832, bytes: 187_000_000, engine: 'InnoDB' }])
+    await renderConnected({ dbType: 'mysql', databaseName: 'appdb' }, { tableStats })
+    fireEvent.click(await screen.findByText('Databases (2)'))
+    expect(screen.getByText('3 · 2 MB')).toBeTruthy()
+    expect(await screen.findByText('19k')).toBeTruthy()
   })
 
   it('shows no database list for postgres', async () => {

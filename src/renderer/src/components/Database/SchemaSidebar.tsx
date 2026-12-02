@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Database, Hash, RefreshCw, Search, Table2, X, Zap } from 'lucide-react'
 import type { TableColumn } from './types'
+import type { TableMeta } from './useDatabaseSwitcher'
+import { formatBytesLong, formatCount } from '../../lib/format'
 
-export default function SchemaSidebar({ dbLabel, footer, tables, tableFilter, setTableFilter, activeTable, tableColumns, onSelect, onRefresh, picker }: Readonly<{
+export default function SchemaSidebar({ dbLabel, footer, tables, tableFilter, setTableFilter, activeTable, tableColumns, onSelect, onRefresh, picker, tableMeta }: Readonly<{
   dbLabel: string; footer: string; tables: string[]; tableFilter: string; setTableFilter: (v: string) => void
   activeTable: string | null; tableColumns: Record<string, TableColumn[]>; onSelect: (t: string) => void; onRefresh: () => void
   /** Database list shown under the header, for engines that can switch database. */
   picker?: ReactNode
+  /** Row estimates and sizes by table name, shown beside each table when known. */
+  tableMeta?: Record<string, TableMeta>
 }>) {
   return (
     <div className="flex flex-col flex-shrink-0 overflow-hidden" style={{ width: 240, borderRight: '1px solid var(--nox-border)', background: 'var(--nox-shell)' }}>
@@ -34,7 +38,8 @@ export default function SchemaSidebar({ dbLabel, footer, tables, tableFilter, se
               onMouseLeave={e => { if (activeTable !== table) e.currentTarget.style.background = '' }}>
               {activeTable === table ? <ChevronDown className="w-2.5 h-2.5 flex-shrink-0" style={{ color: '#3B5CCC' }} /> : <ChevronRight className="w-2.5 h-2.5 flex-shrink-0" style={{ color: 'var(--nox-text-3)' }} />}
               <Table2 className="w-3 h-3 flex-shrink-0" style={{ color: activeTable === table ? '#3B5CCC' : '#8B5CF6' }} />
-              <span className="text-[11px] font-mono truncate">{table}</span>
+              <span className="text-[11px] font-mono truncate flex-1">{table}</span>
+              {tableMeta?.[table] && <TableMetaBadge meta={tableMeta[table]} />}
             </button>
             {activeTable === table && tableColumns[table] && (
               <div className="pb-1">{tableColumns[table].map(col => (
@@ -52,6 +57,15 @@ export default function SchemaSidebar({ dbLabel, footer, tables, tableFilter, se
         <div className="flex items-center gap-1.5"><Zap className="w-2.5 h-2.5" style={{ color: '#10B981' }} /><span className="text-[9px] font-mono" style={{ color: 'var(--nox-text-3)' }}>{footer}</span></div>
       </div>
     </div>
+  )
+}
+
+function TableMetaBadge({ meta }: Readonly<{ meta: TableMeta }>) {
+  const rows = meta.rows === null ? null : `${formatCount(meta.rows)} rows`
+  return (
+    <span className="text-[9px] font-mono flex-shrink-0" title={[rows, formatBytesLong(meta.bytes)].filter(Boolean).join(' · ')} style={{ color: 'var(--nox-text-3)' }}>
+      {meta.rows === null ? formatBytesLong(meta.bytes) : formatCount(meta.rows)}
+    </span>
   )
 }
 

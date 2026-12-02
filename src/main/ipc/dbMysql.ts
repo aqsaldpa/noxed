@@ -105,8 +105,23 @@ export async function connectMysql(config: ServerDbConfig, hop?: SshHop): Promis
       return assembleSchema(columns as SchemaColumnRow[], pks as { table_name: string; column_name: string }[], [...fks.values()])
     },
     async listDatabases() {
-      const [rows] = await pool.query('SHOW DATABASES')
-      return (rows as Record<string, unknown>[]).map(r => Object.values(r)[0] as string)
+      // SCHEMATA only holds what this login may see, like SHOW DATABASES.
+      const [rows] = await pool.query(
+        `SELECT s.SCHEMA_NAME AS name, COUNT(t.TABLE_NAME) AS tables, COALESCE(SUM(t.DATA_LENGTH + t.INDEX_LENGTH), 0) AS bytes
+         FROM information_schema.SCHEMATA s LEFT JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = s.SCHEMA_NAME
+         GROUP BY s.SCHEMA_NAME ORDER BY s.SCHEMA_NAME`
+      )
+      return (rows as { name: string; tables: number | string; bytes: number | string }[])
+        .map(r => ({ name: r.name, tables: Number(r.tables), bytes: Number(r.bytes) }))
+    },
+    async getTableStats() {
+      if (!database) return []
+      const [rows] = await pool.query(
+        `SELECT TABLE_NAME AS name, TABLE_ROWS AS table_rows, COALESCE(DATA_LENGTH + INDEX_LENGTH, 0) AS bytes, ENGINE AS engine
+         FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME`
+      )
+      return (rows as { name: string; table_rows: number | string | null; bytes: number | string; engine: string | null }[])
+        .map(r => ({ name: r.name, rows: r.table_rows === null ? null : Number(r.table_rows), bytes: Number(r.bytes), engine: r.engine }))
     },
     async useDatabase(name: string) {
       // A pool's connections all keep the database they opened with, so a

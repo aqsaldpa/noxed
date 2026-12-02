@@ -335,6 +335,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
         tableColumns={tableColumns}
         onSelect={selectTable}
         onRefresh={() => { refreshTables(); dbSwitcher.reload() }}
+        tableMeta={dbSwitcher.tableStats}
         picker={dbSwitcher.databases && <DatabasePicker databases={dbSwitcher.databases} current={dbSwitcher.current} switching={dbSwitcher.switching} onPick={dbSwitcher.switchTo} />}
       />
 

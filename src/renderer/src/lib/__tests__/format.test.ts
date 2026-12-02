@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import {
-  formatBytes, formatBytesLong, formatFileSize, formatK8sMemory,
-  joinPath, formatUptime, sparkline, ipcErrorMessage, hostWithPort,
-} from '../format'
+import { formatBytes, formatBytesLong, formatFileSize, formatK8sMemory, joinPath, formatUptime, sparkline, ipcErrorMessage, hostWithPort, formatCount } from '../format'
 
 describe('formatK8sMemory', () => {
   it('returns an em dash for empty input', () => {
@@ -94,5 +91,14 @@ describe('hostWithPort', () => {
   it('brackets IPv6 addresses before a port', () => {
     expect(hostWithPort('2001:db8::1', 2222)).toBe('[2001:db8::1]:2222')
     expect(hostWithPort('2001:db8::1', 22)).toBe('2001:db8::1')
+  })
+})
+
+describe('formatCount', () => {
+  it('keeps small counts exact and shortens large ones', () => {
+    expect(formatCount(950)).toBe('950')
+    expect(formatCount(1834)).toBe('1.8k')
+    expect(formatCount(18832)).toBe('19k')
+    expect(formatCount(1_234_567)).toBe('1.2M')
   })
 })

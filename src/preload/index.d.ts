@@ -255,8 +255,10 @@ declare global {
         query: (id: string, sql: string, params?: (string | number | boolean | null)[]) => Promise<{ columns: string[]; rows: any[]; rowCount: number; duration: number }>
         tables: (id: string) => Promise<string[]>
         /** MySQL and MariaDB only. */
-        databases: (id: string) => Promise<string[]>
+        databases: (id: string) => Promise<Array<{ name: string; tables: number; bytes: number }>>
         useDatabase: (id: string, name: string) => Promise<void>
+        /** Row estimates and sizes per table; empty for engines without them. */
+        tableStats: (id: string) => Promise<Array<{ name: string; rows: number | null; bytes: number; engine: string | null }>>
         tableInfo: (id: string, table: string) => Promise<{ columns: { name: string; type: string; nullable: boolean }[]; primaryKey: string[] }>
         schema: (id: string) => Promise<{
           tables: { name: string; columns: { name: string; type: string; nullable: boolean }[]; primaryKey: string[] }[]

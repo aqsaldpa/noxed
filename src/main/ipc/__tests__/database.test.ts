@@ -172,13 +172,16 @@ describe('mysql database switching', () => {
   })
 
   it('lists the databases the server shows for this login', async () => {
-    const { id, query } = await connectMysql([[[{ Database: 'appdb' }, { Database: 'chatbot' }]]])
-    expect(await handler('db:databases')(event, id)).toEqual(['appdb', 'chatbot'])
-    expect(query).toHaveBeenLastCalledWith('SHOW DATABASES')
+    const { id, query } = await connectMysql([[[{ name: 'appdb', tables: 3, bytes: '1048576' }, { name: 'chatbot', tables: 0, bytes: 0 }]]])
+    expect(await handler('db:databases')(event, id)).toEqual([
+      { name: 'appdb', tables: 3, bytes: 1048576 },
+      { name: 'chatbot', tables: 0, bytes: 0 },
+    ])
+    expect(String(query.mock.calls.at(-1)?.[0])).toContain('information_schema.SCHEMATA')
   })
 
   it('switches to a listed database through a fresh pool and retires the old one', async () => {
-    const { id } = await connectMysql([[[{ Database: 'appdb' }, { Database: 'chatbot' }]]])
+    const { id } = await connectMysql([[[{ name: 'appdb', tables: 1, bytes: 0 }, { name: 'chatbot', tables: 2, bytes: 0 }]]])
     const mysql = (await import('mysql2/promise')).default
     const oldPool = (mysql.createPool as Mock).mock.results.at(-1)?.value as { end: Mock }
     await handler('db:useDatabase')(event, id, 'chatbot')
@@ -187,16 +190,28 @@ describe('mysql database switching', () => {
   })
 
   it('refuses databases the server does not list, and bad names', async () => {
-    const { id } = await connectMysql([[[{ Database: 'appdb' }]]])
+    const { id } = await connectMysql([[[{ name: 'appdb', tables: 1, bytes: 0 }]]])
     await expect(handler('db:useDatabase')(event, id, 'secret')).rejects.toThrow('not found')
     await expect(handler('db:useDatabase')(event, id, '')).rejects.toThrow('Invalid database name')
     await expect(handler('db:useDatabase')(event, id, 'a\0b')).rejects.toThrow('Invalid database name')
+  })
+
+  it('reads row estimates and sizes of the current database tables', async () => {
+    const { id } = await connectMysql([[[
+      { name: 'users', table_rows: '18832', bytes: '187695104', engine: 'InnoDB' },
+      { name: 'active_users', table_rows: null, bytes: 0, engine: null },
+    ]]])
+    expect(await handler('db:tableStats')(event, id)).toEqual([
+      { name: 'users', rows: 18832, bytes: 187695104, engine: 'InnoDB' },
+      { name: 'active_users', rows: null, bytes: 0, engine: null },
+    ])
   })
 
   it('says postgres cannot list or switch databases', async () => {
     const id = await connectPg()
     await expect(handler('db:databases')(event, id)).rejects.toThrow('cannot list databases')
     await expect(handler('db:useDatabase')(event, id, 'other')).rejects.toThrow('cannot switch databases')
+    expect(await handler('db:tableStats')(event, id)).toEqual([])
   })
 })
 

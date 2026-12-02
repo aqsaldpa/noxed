@@ -80,6 +80,7 @@ export function buildWindowApi() {
       tables: vi.fn().mockResolvedValue([]),
       databases: vi.fn().mockResolvedValue([]),
       useDatabase: vi.fn().mockResolvedValue(undefined),
+      tableStats: vi.fn().mockResolvedValue([]),
       tableInfo: vi.fn().mockResolvedValue([]),
       schema: vi.fn().mockResolvedValue({ tables: [], foreignKeys: [], truncated: false }),
       exportTable: vi.fn().mockResolvedValue({ canceled: false, rows: 0, truncated: false }),
