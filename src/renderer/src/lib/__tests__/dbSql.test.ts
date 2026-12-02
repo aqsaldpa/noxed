@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bindPlaceholder, buildDelete, coerceForColumn, coerceLike, buildInsert, buildUpdate, quoteIdent, selectRows, splitStatements, toEditable, toParam } from '../dbSql'
+import { bindPlaceholder, buildDelete, coerceForColumn, coerceLike, buildInsert, buildUpdate, formatSql, quoteIdent, selectRows, splitStatements, toEditable, toParam } from '../dbSql'
 
 describe('quoteIdent / bindPlaceholder', () => {
   it('quotes per dialect and escapes embedded quotes', () => {
@@ -136,5 +136,12 @@ describe('splitStatements', () => {
     expect(splitStatements("SELECT data #> '{a}'; SELECT 2", 'postgresql')).toEqual(["SELECT data #> '{a}'", 'SELECT 2'])
     const fn = 'CREATE FUNCTION f() RETURNS int AS $$ BEGIN RETURN 1; END $$ LANGUAGE plpgsql;'
     expect(splitStatements(fn, 'postgresql')).toEqual([fn])
+  })
+})
+
+describe('formatSql', () => {
+  it('formats in the connection dialect with upper-case keywords', () => {
+    expect(formatSql('select id,`name` from users where id=1', 'mysql')).toBe('SELECT\n  id,\n  `name`\nFROM\n  users\nWHERE\n  id = 1')
+    expect(formatSql('select "a" from t', 'postgresql')).toBe('SELECT\n  "a"\nFROM\n  t')
   })
 })

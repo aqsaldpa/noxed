@@ -13,6 +13,9 @@ import { computeRowDiff } from './rowDiff'
 import { runStatements, type StatementRun } from './statementRuns'
 import StatementResultsBar from './StatementResultsBar'
 import ConnectionMenu from './ConnectionMenu'
+import SqlEditor, { type SqlEditorHandle } from './SqlEditor'
+import { resultsAsCsv, resultsAsTsv } from './resultsText'
+import { useSqlSchema } from './useSqlSchema'
 import { useDatabaseSwitcher } from './useDatabaseSwitcher'
 import DatabasePicker from './DatabasePicker'
 import { useTableEditing } from './useTableEditing'
@@ -70,7 +73,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
   const countdownRef = useRef<NodeJS.Timeout | null>(null)
 
   const clientRef = useRef<string | null>(null)
-  const editorRef = useRef<HTMLTextAreaElement>(null)
+  const editorRef = useRef<SqlEditorHandle | null>(null)
   const editorWrapRef = useRef<HTMLDivElement>(null)
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 3000) }
@@ -116,6 +119,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
     }
   }, [])
 
+  const [schemaKey, setSchemaKey] = useState(0)
   const dbSwitcher = useDatabaseSwitcher({
     clientId, dbType: sqlDialect, initial: session?.databaseName ?? '', notify: showToast,
     onSwitched: () => {
@@ -124,6 +128,8 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
       refreshTables()
     },
   })
+
+  const sqlSchema = useSqlSchema(clientId, dbSwitcher.current, schemaKey)
 
   async function refreshTables(id?: string) {
     const cid = id || clientId; if (!cid) return
@@ -149,9 +155,8 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
   }
 
   async function runQuery(query?: string, addToHistory = true, table: string | null = null) {
-    const el = editorRef.current
     // With text selected in the editor, only the selection runs.
-    const picked = !query && el && el.selectionEnd > el.selectionStart ? sql.slice(el.selectionStart, el.selectionEnd) : (query || sql)
+    const picked = (!query && editorRef.current?.selection()) || query || sql
     const q = picked.trim(); if (!clientId || !q) return
     const statements = table ? [q] : splitStatements(q, sqlDialect)
     const run = ++queryRunRef.current
@@ -232,20 +237,13 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
 
   function copyResults() {
     if (!results) return
-    const h = results.columns.join('\t')
-    const rows = results.rows.map(r => results.columns.map(c => toEditable(r[c])).join('\t')).join('\n')
-    navigator.clipboard.writeText(`${h}\n${rows}`); showToast('Copied')
+    navigator.clipboard.writeText(resultsAsTsv(results)); showToast('Copied')
   }
-
   function exportCsv() {
     if (!results) return
-    const h = results.columns.join(',')
-    const rows = results.rows.map(r => results.columns.map(c => {
-      const s = toEditable(r[c])
-      return s.includes(',') || s.includes('"') || s.includes('\n') ? `"${s.replaceAll('"', '""')}"` : s
-    }).join(',')).join('\n')
-    const blob = new Blob([`${h}\n${rows}`], { type: 'text/csv' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${browsingTable || 'query'}-results.csv`; a.click(); URL.revokeObjectURL(a.href); showToast('Exported')
+    const blob = new Blob([resultsAsCsv(results)], { type: 'text/csv' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${browsingTable || 'query'}-results.csv`; a.click(); URL.revokeObjectURL(a.href); showToast('Exported')
   }
+
 
   function pickQuery(q: string) {
     setSql(q)
@@ -334,7 +332,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
         activeTable={activeTable}
         tableColumns={tableColumns}
         onSelect={selectTable}
-        onRefresh={() => { refreshTables(); dbSwitcher.reload() }}
+        onRefresh={() => { refreshTables(); dbSwitcher.reload(); setSchemaKey(k => k + 1) }}
         tableMeta={dbSwitcher.tableStats}
         headerAction={<ConnectionMenu currentSessionId={tab.sessionId} />}
         picker={dbSwitcher.databases && <DatabasePicker databases={dbSwitcher.databases} current={dbSwitcher.current} switching={dbSwitcher.switching} onPick={dbSwitcher.switchTo} />}
@@ -346,13 +344,13 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
           running={running} explainRunning={explainRunning} hasSql={!!sql.trim()} activePanel={activePanel}
           watchActive={watchActive} watchSec={watchSec} watchCountdown={watchCountdown}
           onRun={() => runQuery()} onExplain={runExplain} onStartWatch={startWatch} onStopWatch={stopWatch}
-          onWatchSecChange={setWatchSec} onSave={saveCurrentQuery}
+          onWatchSecChange={setWatchSec} onSave={saveCurrentQuery} onFormat={() => editorRef.current?.format()}
           onClear={() => { setSql(''); setResults(null); setQueryError(null); setBrowsingTable(null); setActiveTable(null); setExplainTree(null) }}
         />
 
         {/* SQL editor */}
         <div ref={editorWrapRef} className="flex-shrink-0" style={{ height: editorHeight }}>
-          <textarea ref={editorRef} value={sql} onChange={e => setSql(e.target.value)} onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); runQuery() } }} placeholder="SELECT * FROM …" spellCheck={false} className="w-full h-full resize-none text-[12px] font-mono leading-relaxed px-4 py-3 focus:outline-none" style={{ color: 'var(--nox-text)', background: 'var(--nox-bg)', tabSize: 2 }} />
+          <SqlEditor value={sql} onChange={setSql} onRun={() => runQuery()} dbType={sqlDialect} schema={sqlSchema} handleRef={editorRef} onError={showToast} />
         </div>
         <SplitHandle
           orientation="horizontal"

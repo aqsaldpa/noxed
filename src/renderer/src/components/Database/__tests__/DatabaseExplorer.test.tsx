@@ -1,6 +1,28 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
+const formatSpy = vi.hoisted(() => vi.fn())
+vi.mock('../SqlEditor', () => ({
+  default: ({ value, onChange, onRun, handleRef }: {
+    value: string; onChange: (v: string) => void; onRun: () => void
+    handleRef: { current: { selection: () => string; format: () => void; focus: () => void } | null }
+  }) => (
+    <textarea
+      placeholder="SELECT * FROM …"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); onRun() } }}
+      ref={(el) => {
+        handleRef.current = el && {
+          selection: () => el.value.slice(el.selectionStart, el.selectionEnd),
+          format: formatSpy,
+          focus: () => el.focus(),
+        }
+      }}
+    />
+  ),
+}))
+
 import DatabaseExplorer from '../DatabaseExplorer'
 import { installWindowApi, seedStore, makeSession, makeTab, WindowApiMock } from '../../../__tests__/harness'
 import { useAppStore } from '../../../store'
@@ -1019,5 +1041,20 @@ describe('DatabaseExplorer — open another connection', () => {
     fireEvent.click(within(menu).getByText('DB PROD'))
     await waitFor(() => expect(useAppStore.getState().tabs.some((t) => t.sessionId === 'sess-prod')).toBe(true))
     expect(screen.queryByRole('menu')).toBeNull()
+  })
+})
+
+describe('DatabaseExplorer — SQL editor', () => {
+  it('formats through the editor from the toolbar', async () => {
+    await renderConnected({ dbType: 'mysql' })
+    fireEvent.change(editor(), { target: { value: 'select * from users' } })
+    fireEvent.click(screen.getByTitle('Format SQL (Shift+Alt+F)'))
+    expect(formatSpy).toHaveBeenCalled()
+  })
+
+  it('loads the table and column catalog for completion', async () => {
+    const schema = vi.fn().mockResolvedValue({ tables: [{ name: 'users', columns: [{ name: 'id', type: 'int', nullable: false }], primaryKey: ['id'] }], foreignKeys: [], truncated: false })
+    const { api } = await renderConnected({ dbType: 'mysql' }, { schema })
+    await waitFor(() => expect(api.database.schema).toHaveBeenCalledWith('db-1'))
   })
 })

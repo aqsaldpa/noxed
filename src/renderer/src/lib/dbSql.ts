@@ -1,3 +1,4 @@
+import { format, type SqlLanguage } from 'sql-formatter'
 // SQL for browsing and editing table rows. Identifiers are quoted per dialect;
 // values always travel as bind parameters, never inside the SQL string.
 
@@ -176,4 +177,11 @@ export function splitStatements(script: string, dbType: string): string[] {
   }
   push(script.length)
   return out
+}
+
+const FORMATTER_LANGUAGES: Record<string, SqlLanguage> = { mysql: 'mysql', mariadb: 'mariadb', postgresql: 'postgresql', mssql: 'transactsql', sqlite: 'sqlite' }
+
+/** Pretty-prints SQL in the connection's dialect with upper-case keywords. Throws on SQL the formatter cannot parse. */
+export function formatSql(text: string, dbType: string): string {
+  return format(text, { language: FORMATTER_LANGUAGES[dbType] ?? 'sql', keywordCase: 'upper', tabWidth: 2 })
 }

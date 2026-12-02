@@ -1,11 +1,11 @@
-import { Activity, Eye, EyeOff, Loader2, Pin, Play, RotateCcw } from 'lucide-react'
+import { Activity, AlignLeft, Eye, EyeOff, Loader2, Pin, Play, RotateCcw } from 'lucide-react'
 import type { ActivePanel } from './types'
 
-export default function ExplorerToolbar({ running, explainRunning, hasSql, activePanel, watchActive, watchSec, watchCountdown, onRun, onExplain, onStartWatch, onStopWatch, onWatchSecChange, onSave, onClear }: Readonly<{
+export default function ExplorerToolbar({ running, explainRunning, hasSql, activePanel, watchActive, watchSec, watchCountdown, onRun, onExplain, onStartWatch, onStopWatch, onWatchSecChange, onSave, onClear, onFormat }: Readonly<{
   running: boolean; explainRunning: boolean; hasSql: boolean; activePanel: ActivePanel
   watchActive: boolean; watchSec: number; watchCountdown: number
   onRun: () => void; onExplain: () => void; onStartWatch: () => void; onStopWatch: () => void
-  onWatchSecChange: (sec: number) => void; onSave: () => void; onClear: () => void
+  onWatchSecChange: (sec: number) => void; onSave: () => void; onClear: () => void; onFormat: () => void
 }>) {
   return (
     <div className="flex items-center gap-2 px-3 flex-shrink-0" style={{ height: 36, borderBottom: '1px solid var(--nox-border)', background: 'var(--nox-shell)' }}>
@@ -19,6 +19,7 @@ export default function ExplorerToolbar({ running, explainRunning, hasSql, activ
       <WatchControls watchActive={watchActive} watchSec={watchSec} watchCountdown={watchCountdown} running={running} hasSql={hasSql} onStart={onStartWatch} onStop={onStopWatch} onSecChange={onWatchSecChange} />
       <kbd className="text-[9px] px-1.5 py-0.5 rounded font-mono" style={{ color: 'var(--nox-text-3)', background: 'var(--nox-active)' }}>{navigator.platform?.includes('Mac') ? '⌘' : 'Ctrl'}+Enter</kbd>
       <div className="w-px h-4" style={{ background: 'var(--nox-border)' }} />
+      <button onClick={onFormat} disabled={!hasSql} className="flex items-center gap-1 px-2 py-1 rounded text-[10px] disabled:opacity-30" style={{ color: 'var(--nox-text-3)' }} title="Format SQL (Shift+Alt+F)"><AlignLeft className="w-3 h-3" /> Format</button>
       <button onClick={onSave} disabled={!hasSql} className="flex items-center gap-1 px-2 py-1 rounded text-[10px] disabled:opacity-30" style={{ color: 'var(--nox-text-3)' }} title="Save query"><Pin className="w-3 h-3" /> Save</button>
       <div className="flex-1" />
       <button onClick={onClear} className="flex items-center gap-1 px-2 py-1 rounded text-[10px]" style={{ color: 'var(--nox-text-3)' }}><RotateCcw className="w-3 h-3" /> Clear</button>
