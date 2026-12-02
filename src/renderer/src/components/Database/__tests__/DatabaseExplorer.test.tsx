@@ -165,11 +165,10 @@ describe('DatabaseExplorer — sidebar and tables', () => {
   it('refreshes tables and toasts when refresh fails', async () => {
     const { api } = await renderConnected()
     api.database.tables.mockResolvedValueOnce(['users', 'orders', 'audit_log', 'new_table'])
-    const header = screen.getByText('appdb').parentElement!
-    fireEvent.click(header.querySelector('button')!)
+    fireEvent.click(screen.getByLabelText('Refresh tables'))
     await screen.findByText('Tables (4)')
     api.database.tables.mockRejectedValueOnce(new Error('schema read failed'))
-    fireEvent.click(header.querySelector('button')!)
+    fireEvent.click(screen.getByLabelText('Refresh tables'))
     expect(await screen.findByText('schema read failed')).toBeTruthy()
   })
 
@@ -1004,5 +1003,21 @@ describe('DatabaseExplorer — statements without result sets', () => {
     fireEvent.click(screen.getByText('analytics'))
     await waitFor(() => expect(screen.queryByRole('tablist', { name: 'Statement results' })).toBeNull())
     expect(screen.getByText('Click a table to browse, or write a query')).toBeTruthy()
+  })
+})
+
+describe('DatabaseExplorer — open another connection', () => {
+  it('lists the other database connections and opens the picked one in a tab', async () => {
+    const { session } = await renderConnected({ dbType: 'mysql' })
+    const other = makeSession({ id: 'sess-prod', type: 'database', dbType: 'mysql', label: 'DB PROD', host: '127.0.0.1', port: 14000, databaseName: 'maktabah_alinarah' })
+    const ssh = makeSession({ id: 'sess-ssh', type: 'ssh', label: 'ec2-prod', host: '10.0.0.1' })
+    act(() => { useAppStore.setState({ sessions: [session, other, ssh] }) })
+    fireEvent.click(screen.getByLabelText('Open another connection'))
+    const menu = screen.getByRole('menu')
+    expect(within(menu).getByText('DB PROD')).toBeTruthy()
+    expect(within(menu).queryByText('ec2-prod')).toBeNull()
+    fireEvent.click(within(menu).getByText('DB PROD'))
+    await waitFor(() => expect(useAppStore.getState().tabs.some((t) => t.sessionId === 'sess-prod')).toBe(true))
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 })

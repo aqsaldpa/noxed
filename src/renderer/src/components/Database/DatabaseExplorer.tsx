@@ -12,6 +12,7 @@ import { isMysqlFamily, selectRows, splitStatements, toEditable } from '../../li
 import { computeRowDiff } from './rowDiff'
 import { runStatements, type StatementRun } from './statementRuns'
 import StatementResultsBar from './StatementResultsBar'
+import ConnectionMenu from './ConnectionMenu'
 import { useDatabaseSwitcher } from './useDatabaseSwitcher'
 import DatabasePicker from './DatabasePicker'
 import { useTableEditing } from './useTableEditing'
@@ -335,6 +336,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
         onSelect={selectTable}
         onRefresh={() => { refreshTables(); dbSwitcher.reload() }}
         tableMeta={dbSwitcher.tableStats}
+        headerAction={<ConnectionMenu currentSessionId={tab.sessionId} />}
         picker={dbSwitcher.databases && <DatabasePicker databases={dbSwitcher.databases} current={dbSwitcher.current} switching={dbSwitcher.switching} onPick={dbSwitcher.switchTo} />}
       />
 
