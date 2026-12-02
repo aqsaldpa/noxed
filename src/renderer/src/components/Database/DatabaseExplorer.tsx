@@ -9,7 +9,9 @@ import type { ActivePanel, QueryResult, ResultSort, TableColumn } from './types'
 import ExplorerToolbar from './ExplorerToolbar'
 import ResultsTabsBar from './ResultsTabsBar'
 import { isMysqlFamily, selectRows, splitStatements, toEditable } from '../../lib/dbSql'
-import { computeRowDiff } from './rowDiff'
+import { useWatchMode } from './useWatchMode'
+import { useQueryTabs } from './useQueryTabs'
+import QueryTabsBar from './QueryTabsBar'
 import { runStatements, type StatementRun } from './statementRuns'
 import StatementResultsBar from './StatementResultsBar'
 import ConnectionMenu from './ConnectionMenu'
@@ -66,15 +68,9 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
   const [explainTree, setExplainTree] = useState<ExplainNode | null>(null)
   const [explainRunning, setExplainRunning] = useState(false)
   const [expandedJson, setExpandedJson] = useState<Set<string>>(new Set())
-  const [watchActive, setWatchActive] = useState(false)
-  const [watchSec, setWatchSec] = useState(5)
-  const [watchCountdown, setWatchCountdown] = useState(0)
-  const [changedCells, setChangedCells] = useState<Set<string>>(new Set())
-  const prevResultsRef = useRef<QueryResult | null>(null)
-  const watchTimerRef = useRef<NodeJS.Timeout | null>(null)
-  const countdownRef = useRef<NodeJS.Timeout | null>(null)
 
   const clientRef = useRef<string | null>(null)
+  const watch = useWatchMode({ clientRef, queryRunRef, setResults })
   const editorRef = useRef<SqlEditorHandle | null>(null)
   const editorWrapRef = useRef<HTMLDivElement>(null)
 
@@ -110,8 +106,6 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
   useEffect(() => {
     connect()
     return () => {
-      if (watchTimerRef.current) clearInterval(watchTimerRef.current)
-      if (countdownRef.current) clearInterval(countdownRef.current)
       if (clientRef.current) {
         window.api.database.disconnect(clientRef.current).catch((err: any) => {
           // Best-effort: connection may already be torn down by main on tab close.
@@ -132,6 +126,14 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
   })
 
   const sqlSchema = useSqlSchema(clientId, dbSwitcher.current, schemaKey)
+  const queryTabs = useQueryTabs({
+    capture: () => ({ sql, results, statementRuns, queryError, browsingTable }),
+    restore: (t) => {
+      // A run still in flight belongs to the tab being left; its answer must not land here.
+      queryRunRef.current++; watch.stop(); setRunning(false); setSelectedRow(null); editing.cancelEdit()
+      setSql(t?.sql ?? ''); setResults(t?.results ?? null); setStatementRuns(t?.statementRuns ?? null); setQueryError(t?.queryError ?? null); setBrowsingTable(t?.browsingTable ?? null)
+    },
+  })
 
   async function refreshTables(id?: string) {
     const cid = id || clientId; if (!cid) return
@@ -163,7 +165,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
     const statements = table ? [q] : splitStatements(q, sqlDialect)
     const run = ++queryRunRef.current
     // A watch keeps re-running its own query; a new run replaces it.
-    if (watchTimerRef.current) stopWatch()
+    if (watch.running()) watch.stop()
     setBrowsingTable(table)
     setRunning(true); setQueryError(null); setResults(null); setStatementRuns(null); setSelectedRow(null); editing.cancelEdit(); setResultSort(null); setActivePanel('results')
     try {
@@ -253,44 +255,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
     editorRef.current?.focus()
   }
 
-  function startWatch() {
-    if (!sql.trim() || !clientRef.current) return
-    prevResultsRef.current = results ? { ...results } : null
-    setWatchActive(true)
-    setWatchCountdown(watchSec)
-    countdownRef.current = setInterval(() => setWatchCountdown(c => c <= 1 ? watchSec : c - 1), 1000)
-    watchTimerRef.current = setInterval(runWatchTick, watchSec * 1000)
-  }
 
-  function stopWatch() {
-    setWatchActive(false)
-    if (watchTimerRef.current) clearInterval(watchTimerRef.current)
-    if (countdownRef.current) clearInterval(countdownRef.current)
-    watchTimerRef.current = null
-    countdownRef.current = null
-    setChangedCells(new Set())
-    setWatchCountdown(0)
-    prevResultsRef.current = null
-  }
-
-  async function runWatchTick() {
-    if (!clientRef.current) return
-    const q = sql.trim()
-    if (!q) { stopWatch(); return }
-    const run = queryRunRef.current
-    try {
-      const result = await window.api.database.query(clientRef.current, q)
-      // A query run since this tick started owns the grid now.
-      if (run !== queryRunRef.current) return
-      const diff = computeRowDiff(prevResultsRef.current, result)
-      if (diff.size > 0) {
-        setChangedCells(diff)
-        setTimeout(() => setChangedCells(new Set()), 3000)
-      }
-      prevResultsRef.current = { ...result }
-      setResults(result)
-    } catch { /* silent during watch */ }
-  }
 
   // The editor grows downward from its top edge, so its height is the pointer's
   // distance below that edge.
@@ -345,11 +310,12 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
       <div className="flex-1 flex flex-col" style={{ minWidth: 0, minHeight: 0, overflow: 'hidden' }}>
         <ExplorerToolbar
           running={running} explainRunning={explainRunning} hasSql={!!sql.trim()} activePanel={activePanel}
-          watchActive={watchActive} watchSec={watchSec} watchCountdown={watchCountdown}
-          onRun={() => runQuery()} onExplain={runExplain} onStartWatch={startWatch} onStopWatch={stopWatch}
-          onWatchSecChange={setWatchSec} onSave={saveCurrentQuery} onFormat={() => editorRef.current?.format()}
+          watchActive={watch.active} watchSec={watch.seconds} watchCountdown={watch.countdown}
+          onRun={() => runQuery()} onExplain={runExplain} onStartWatch={() => watch.start(sql, results)} onStopWatch={watch.stop}
+          onWatchSecChange={watch.setSeconds} onSave={saveCurrentQuery} onFormat={() => editorRef.current?.format()}
           onClear={() => { setSql(''); setResults(null); setQueryError(null); setBrowsingTable(null); setActiveTable(null); setExplainTree(null) }}
         />
+        <QueryTabsBar tabs={queryTabs.tabs} active={queryTabs.active} onPick={queryTabs.activate} onAdd={queryTabs.add} onClose={queryTabs.close} />
 
         {/* SQL editor */}
         <div ref={editorWrapRef} className="flex-shrink-0" style={{ height: editorHeight }}>
@@ -399,7 +365,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
                   selectedRow={selectedIndex === -1 ? null : selectedIndex} onSelectRow={(i) => setSelectedRow(i === null ? null : sortedRows[i] ?? null)}
                   editingCell={editing.editingCell} editValue={editing.editValue} setEditValue={editing.setEditValue} editInputRef={editing.editInputRef}
                   commitEdit={editing.commitEdit} cancelEdit={editing.cancelEdit} startCellEdit={editing.startCellEdit}
-                  changedCells={changedCells} expandedJson={expandedJson} onToggleJson={toggleJsonExpand}
+                  changedCells={watch.changedCells} expandedJson={expandedJson} onToggleJson={toggleJsonExpand}
                 />
               )}
               {!results && !queryError && !running && (

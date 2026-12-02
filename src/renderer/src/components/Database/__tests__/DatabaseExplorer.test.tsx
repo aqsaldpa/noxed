@@ -982,7 +982,7 @@ describe('DatabaseExplorer — multiple statements and selection', () => {
     expect(query).toHaveBeenNthCalledWith(1, 'db-1', "GRANT SELECT ON a TO 'u'@'h'")
     expect(query).toHaveBeenNthCalledWith(2, 'db-1', 'SELECT * FROM users')
     expect(await screen.findByText('alice')).toBeTruthy()
-    fireEvent.click(screen.getAllByRole('tab')[0])
+    fireEvent.click(within(screen.getByRole('tablist', { name: 'Statement results' })).getAllByRole('tab')[0])
     expect(await screen.findByText(/OK · 0 rows affected/)).toBeTruthy()
   })
 
@@ -1083,5 +1083,50 @@ describe('DatabaseExplorer — table right-click menu', () => {
     expect(screen.getByRole('menu', { name: 'Table users' })).toBeTruthy()
     fireEvent.mouseDown(document.body)
     expect(screen.queryByRole('menu', { name: 'Table users' })).toBeNull()
+  })
+})
+
+describe('DatabaseExplorer — query tabs', () => {
+  it('keeps SQL and results per tab and restores them when switching back', async () => {
+    const query = vi.fn().mockImplementation((_id: string, q: string) =>
+      Promise.resolve(q.includes('orders') ? { columns: ['n'], rows: [{ n: 42 }], rowCount: 1, duration: 1 } : usersResult))
+    const { api } = await renderConnected({ dbType: 'mysql' }, { query })
+    await runSql(api, 'SELECT * FROM users')
+    expect(await screen.findByText('alice')).toBeTruthy()
+
+    fireEvent.click(screen.getByLabelText('New query tab'))
+    expect(editor().value).toBe('')
+    expect(screen.queryByText('alice')).toBeNull()
+    fireEvent.change(editor(), { target: { value: 'SELECT COUNT(*) AS n FROM orders' } })
+    fireEvent.click(screen.getByText('Run'))
+    expect(await screen.findByText('42')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Query 1' }))
+    expect(editor().value).toBe('SELECT * FROM users')
+    expect(screen.getByText('alice')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Query 2' }))
+    expect(editor().value).toBe('SELECT COUNT(*) AS n FROM orders')
+    expect(screen.getByText('42')).toBeTruthy()
+  })
+
+  it('drops the answer of a query still running in the tab that was left', async () => {
+    let finish: (r: unknown) => void = () => {}
+    const query = vi.fn().mockImplementation(() => new Promise(r => { finish = r }))
+    const { api } = await renderConnected({ dbType: 'mysql' }, { query })
+    await runSql(api, 'SELECT * FROM users')
+    fireEvent.click(screen.getByLabelText('New query tab'))
+    await act(async () => { finish(usersResult) })
+    expect(screen.queryByText('alice')).toBeNull()
+  })
+
+  it('closes a tab and falls back to its neighbour', async () => {
+    await renderConnected({ dbType: 'mysql' })
+    fireEvent.change(editor(), { target: { value: 'SELECT 1' } })
+    fireEvent.click(screen.getByLabelText('New query tab'))
+    fireEvent.click(screen.getByLabelText('Close Query 2'))
+    expect(screen.queryByRole('tab', { name: 'Query 2' })).toBeNull()
+    expect(editor().value).toBe('SELECT 1')
+    expect(screen.queryByLabelText('Close Query 1')).toBeNull()
   })
 })
