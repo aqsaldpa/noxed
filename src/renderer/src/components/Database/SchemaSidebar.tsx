@@ -4,7 +4,7 @@ import type { TableColumn } from './types'
 import type { TableMeta } from './useDatabaseSwitcher'
 import { formatBytesLong, formatCount } from '../../lib/format'
 
-export default function SchemaSidebar({ dbLabel, footer, tables, tableFilter, setTableFilter, activeTable, tableColumns, onSelect, onRefresh, picker, tableMeta, headerAction }: Readonly<{
+export default function SchemaSidebar({ dbLabel, footer, tables, tableFilter, setTableFilter, activeTable, tableColumns, onSelect, onRefresh, picker, tableMeta, headerAction, onTableMenu }: Readonly<{
   dbLabel: string; footer: string; tables: string[]; tableFilter: string; setTableFilter: (v: string) => void
   activeTable: string | null; tableColumns: Record<string, TableColumn[]>; onSelect: (t: string) => void; onRefresh: () => void
   /** Database list shown under the header, for engines that can switch database. */
@@ -13,6 +13,8 @@ export default function SchemaSidebar({ dbLabel, footer, tables, tableFilter, se
   tableMeta?: Record<string, TableMeta>
   /** Extra control in the header, e.g. opening another connection. */
   headerAction?: ReactNode
+  /** Right-click on a table, with the pointer position. */
+  onTableMenu?: (table: string, x: number, y: number) => void
 }>) {
   return (
     <div className="flex flex-col flex-shrink-0 overflow-hidden" style={{ width: 240, borderRight: '1px solid var(--nox-border)', background: 'var(--nox-shell)' }}>
@@ -34,7 +36,7 @@ export default function SchemaSidebar({ dbLabel, footer, tables, tableFilter, se
       <div className="flex-1 overflow-y-auto" style={{ scrollbarWidth: 'thin' }}>
         {tables.map(table => (
           <div key={table}>
-            <button onClick={() => onSelect(table)}
+            <button onClick={() => onSelect(table)} onContextMenu={onTableMenu && (e => { e.preventDefault(); onTableMenu(table, e.clientX, e.clientY) })}
               className="w-full flex items-center gap-1.5 px-3 py-[5px] text-left transition-colors"
               style={{ color: activeTable === table ? 'var(--nox-text)' : 'var(--nox-text-2)', background: activeTable === table ? 'rgba(59,92,204,0.06)' : undefined }}
               onMouseEnter={e => { if (activeTable !== table) e.currentTarget.style.background = 'var(--nox-hover)' }}

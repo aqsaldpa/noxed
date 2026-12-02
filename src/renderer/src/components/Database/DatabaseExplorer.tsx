@@ -13,6 +13,7 @@ import { computeRowDiff } from './rowDiff'
 import { runStatements, type StatementRun } from './statementRuns'
 import StatementResultsBar from './StatementResultsBar'
 import ConnectionMenu from './ConnectionMenu'
+import TableContextMenu from './TableContextMenu'
 import SqlEditor, { type SqlEditorHandle } from './SqlEditor'
 import { resultsAsCsv, resultsAsTsv } from './resultsText'
 import { useSqlSchema } from './useSqlSchema'
@@ -44,6 +45,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
   const [tableColumns, setTableColumns] = useState<Record<string, TableColumn[]>>({})
   const [primaryKeys, setPrimaryKeys] = useState<Record<string, string[]>>({})
   const [exportOpen, setExportOpen] = useState(false)
+  const [tableMenu, setTableMenu] = useState<{ table: string; x: number; y: number } | null>(null)
   const [sql, setSql] = useState('')
   const [results, setResults] = useState<QueryResult | null>(null)
   const [statementRuns, setStatementRuns] = useState<{ runs: StatementRun[]; total: number; active: number } | null>(null)
@@ -335,6 +337,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
         onRefresh={() => { refreshTables(); dbSwitcher.reload(); setSchemaKey(k => k + 1) }}
         tableMeta={dbSwitcher.tableStats}
         headerAction={<ConnectionMenu currentSessionId={tab.sessionId} />}
+        onTableMenu={(table, x, y) => setTableMenu({ table, x, y })}
         picker={dbSwitcher.databases && <DatabasePicker databases={dbSwitcher.databases} current={dbSwitcher.current} switching={dbSwitcher.switching} onPick={dbSwitcher.switchTo} />}
       />
 
@@ -430,6 +433,7 @@ export default function DatabaseExplorer({ tab }: Readonly<{ tab: Tab }>) {
         </div>
       </div>
 
+      {tableMenu && <TableContextMenu x={tableMenu.x} y={tableMenu.y} table={tableMenu.table} dbType={sqlDialect} onBrowse={() => browseTable(tableMenu.table)} onColumns={() => { setActiveTable(tableMenu.table); loadColumns(tableMenu.table) }} onWriteSql={setSql} onExport={() => { browseTable(tableMenu.table); setExportOpen(true) }} onCopied={() => showToast('Copied')} onClose={() => setTableMenu(null)} />}
       {exportOpen && browsingTable && <ExportTableModal table={browsingTable} onExport={exportTable} onClose={() => setExportOpen(false)} />}
       {editing.insertOpen && browsingTable && (
         <InsertRowModal table={browsingTable} columns={tableColumns[browsingTable] ?? []} onInsert={editing.insertRow} onClose={editing.closeInsert} />

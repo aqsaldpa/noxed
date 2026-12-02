@@ -1058,3 +1058,30 @@ describe('DatabaseExplorer — SQL editor', () => {
     await waitFor(() => expect(api.database.schema).toHaveBeenCalledWith('db-1'))
   })
 })
+
+describe('DatabaseExplorer — table right-click menu', () => {
+  it('opens data, writes SQL templates and copies the name', async () => {
+    const { api } = await renderConnected({ dbType: 'mysql' })
+    fireEvent.contextMenu(screen.getByText('orders'), { clientX: 40, clientY: 80 })
+    const menu = screen.getByRole('menu', { name: 'Table orders' })
+    fireEvent.click(within(menu).getByText('SQL: COUNT rows'))
+    expect(editor().value).toBe('SELECT COUNT(*) FROM `orders`')
+    expect(screen.queryByRole('menu', { name: 'Table orders' })).toBeNull()
+
+    fireEvent.contextMenu(screen.getByText('orders'), { clientX: 40, clientY: 80 })
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Table orders' })).getByText('Open data'))
+    await waitFor(() => expect(api.database.query).toHaveBeenCalledWith('db-1', 'SELECT * FROM `orders` LIMIT 100'))
+
+    fireEvent.contextMenu(screen.getByText('orders'), { clientX: 40, clientY: 80 })
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Table orders' })).getByText('Copy name'))
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('orders'))
+  })
+
+  it('closes on a click elsewhere', async () => {
+    await renderConnected({ dbType: 'mysql' })
+    fireEvent.contextMenu(screen.getByText('users'), { clientX: 10, clientY: 10 })
+    expect(screen.getByRole('menu', { name: 'Table users' })).toBeTruthy()
+    fireEvent.mouseDown(document.body)
+    expect(screen.queryByRole('menu', { name: 'Table users' })).toBeNull()
+  })
+})
