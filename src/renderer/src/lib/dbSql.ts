@@ -8,7 +8,8 @@ export interface Statement {
   params: QueryParam[]
 }
 
-const isMysqlFamily = (dbType: string) => dbType === 'mysql' || dbType === 'mariadb'
+/** MySQL and MariaDB: same SQL dialect, and both can list and switch databases on one connection. */
+export const isMysqlFamily = (dbType: string) => dbType === 'mysql' || dbType === 'mariadb'
 
 export function quoteIdent(name: string, dbType: string): string {
   if (isMysqlFamily(dbType)) return '`' + name.replaceAll('`', '``') + '`'

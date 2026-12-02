@@ -53,6 +53,8 @@ function setup(sessionOverrides: Record<string, any> = {}, dbOverrides: Record<s
       query: routedQuery(),
       tables: vi.fn().mockResolvedValue(['users', 'orders', 'audit_log']),
       tableInfo: vi.fn().mockResolvedValue(tableInfoResult),
+      databases: vi.fn().mockResolvedValue(['appdb', 'analytics']),
+      useDatabase: vi.fn().mockResolvedValue(undefined),
       ...dbOverrides,
     },
   })
@@ -916,5 +918,25 @@ describe('DatabaseExplorer — watch mode', () => {
     const after = api.database.query.mock.calls.length
     await act(async () => { await vi.advanceTimersByTimeAsync(10000) })
     expect(api.database.query.mock.calls).toHaveLength(after)
+  })
+})
+
+describe('DatabaseExplorer — mysql database list', () => {
+  it('connects without a database, lists them and switches on click', async () => {
+    const tables = vi.fn().mockResolvedValueOnce([]).mockResolvedValue(['events', 'sessions'])
+    const { api, tab } = setup({ dbType: 'mysql', databaseName: '' }, { tables })
+    render(<DatabaseExplorer tab={tab} />)
+    await screen.findByText('Databases (2)')
+    expect(api.database.connect).toHaveBeenCalledWith(expect.objectContaining({ dbType: 'mysql', database: '' }))
+    fireEvent.click(screen.getByText('analytics'))
+    await screen.findByText('Tables (2)')
+    expect(api.database.useDatabase).toHaveBeenCalledWith('db-1', 'analytics')
+    expect(screen.getByText('events')).toBeTruthy()
+  })
+
+  it('shows no database list for postgres', async () => {
+    const { api } = await renderConnected({ dbType: 'postgresql' })
+    expect(screen.queryByText(/^Databases \(/)).toBeNull()
+    expect(api.database.databases).not.toHaveBeenCalled()
   })
 })

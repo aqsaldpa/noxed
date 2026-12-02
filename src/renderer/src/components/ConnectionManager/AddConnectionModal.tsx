@@ -13,6 +13,7 @@ import DatabaseFields, { defaultDatabasePort } from './DatabaseFields'
 import SshOptions from './SshOptions'
 import SshHostPicker, { reachableThroughSsh } from './SshHostPicker'
 import { fromRecordOutputChoice, toRecordOutputChoice, type RecordOutputChoice } from './recordOutputChoice'
+import { isMysqlFamily } from '../../lib/dbSql'
 
 interface K8sContextEntry {
   name: string
@@ -43,7 +44,8 @@ function validateDatabaseFields(form: Readonly<{ dbType: string; filePath: strin
   // MongoDB may have no login, and picks a database after connecting.
   if (form.dbType === 'mongodb') return null
   if (!form.username.trim()) return 'Username is required'
-  if (!form.databaseName.trim()) return 'Database name is required'
+  // MySQL and MariaDB may leave it empty and pick a database after connecting.
+  if (!form.databaseName.trim() && !isMysqlFamily(form.dbType)) return 'Database name is required'
   return null
 }
 

@@ -254,6 +254,9 @@ declare global {
         disconnect: (id: string) => Promise<void>
         query: (id: string, sql: string, params?: (string | number | boolean | null)[]) => Promise<{ columns: string[]; rows: any[]; rowCount: number; duration: number }>
         tables: (id: string) => Promise<string[]>
+        /** MySQL and MariaDB only. */
+        databases: (id: string) => Promise<string[]>
+        useDatabase: (id: string, name: string) => Promise<void>
         tableInfo: (id: string, table: string) => Promise<{ columns: { name: string; type: string; nullable: boolean }[]; primaryKey: string[] }>
         schema: (id: string) => Promise<{
           tables: { name: string; columns: { name: string; type: string; nullable: boolean }[]; primaryKey: string[] }[]

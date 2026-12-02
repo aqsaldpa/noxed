@@ -4,7 +4,7 @@ import { quoteIdentifier, type CellValue } from './dbTransfer'
 import type { SshHop } from './sshHop'
 import { assembleSchema, rowsPerBatch, sslOption, type ServerDbConfig, type DbConnection, type ForeignKey, type QueryParam, type SchemaColumnRow } from './dbTypes'
 
-export async function connectMysql(config: ServerDbConfig, hop?: SshHop): Promise<DbConnection> {
+async function openPool(config: ServerDbConfig, database: string | undefined, hop?: SshHop): Promise<mysql.Pool> {
   const pool = mysql.createPool({
     // Through SSH each pooled connection gets its own channel; host stays the
     // real name so TLS still checks the server's certificate against it.
@@ -13,7 +13,7 @@ export async function connectMysql(config: ServerDbConfig, hop?: SshHop): Promis
     port: config.port,
     user: config.username,
     password: config.password,
-    database: config.database,
+    database,
     ssl: sslOption(config.ssl),
     connectionLimit: 4,
     connectTimeout: 20_000,
@@ -28,6 +28,12 @@ export async function connectMysql(config: ServerDbConfig, hop?: SshHop): Promis
     await pool.end().catch(() => undefined) // never connected; nothing left to clean up
     throw new ConnectionError(toMessage(err))
   }
+  return pool
+}
+
+export async function connectMysql(config: ServerDbConfig, hop?: SshHop): Promise<DbConnection> {
+  let database = config.database || undefined
+  let pool = await openPool(config, database, hop)
 
   return {
     type: config.dbType === 'mariadb' ? 'mariadb' : 'mysql',
@@ -50,6 +56,7 @@ export async function connectMysql(config: ServerDbConfig, hop?: SshHop): Promis
       await pool.end()
     },
     async getTables() {
+      if (!database) return []
       const [rows] = await pool.query('SHOW TABLES')
       return (rows as Record<string, unknown>[]).map(r => Object.values(r)[0] as string)
     },
@@ -68,6 +75,7 @@ export async function connectMysql(config: ServerDbConfig, hop?: SshHop): Promis
       }
     },
     async getSchema() {
+      if (!database) return assembleSchema([], [], [])
       const [columns] = await pool.query(
         `SELECT TABLE_NAME AS table_name, COLUMN_NAME AS column_name, COLUMN_TYPE AS data_type, IS_NULLABLE AS is_nullable
          FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME, ORDINAL_POSITION`
@@ -95,6 +103,21 @@ export async function connectMysql(config: ServerDbConfig, hop?: SshHop): Promis
         fk.refColumns.push(r.ref_column)
       }
       return assembleSchema(columns as SchemaColumnRow[], pks as { table_name: string; column_name: string }[], [...fks.values()])
+    },
+    async listDatabases() {
+      const [rows] = await pool.query('SHOW DATABASES')
+      return (rows as Record<string, unknown>[]).map(r => Object.values(r)[0] as string)
+    },
+    async useDatabase(name: string) {
+      // A pool's connections all keep the database they opened with, so a
+      // switch opens a fresh pool and only then retires the old one.
+      const next = await openPool(config, name, hop)
+      const previous = pool
+      pool = next
+      database = name
+      await previous.end().catch((err: unknown) => {
+        console.error(`[db:mysql] closing the previous pool failed: ${toMessage(err)}`)
+      })
     },
     async insertRows(table: string, columns: string[], rows: CellValue[][]) {
       const conn = await pool.getConnection()

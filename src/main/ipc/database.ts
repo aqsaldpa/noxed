@@ -69,6 +69,13 @@ const MAX_SQL_BYTES = 1 * 1024 * 1024
 const MAX_IDENTIFIER_LENGTH = 128
 const MAX_DATABASE_LENGTH = 128
 
+function validateDatabaseName(name: unknown): string {
+  if (typeof name !== 'string' || name.length === 0 || name.length > MAX_DATABASE_LENGTH || name.includes('\0')) {
+    throw new ValidationError('Invalid database name')
+  }
+  return name
+}
+
 function validateConnId(id: unknown): string {
   if (typeof id !== 'string' || !UUID_RE.test(id)) throw new ValidationError('Invalid database connection id')
   return id
@@ -132,7 +139,9 @@ function validateConnectConfig(raw: unknown): DbConnectConfig {
   if (c.password !== undefined && c.password !== null && typeof c.password !== 'string') {
     throw new ValidationError('Invalid database password')
   }
-  if (typeof c.database !== 'string' || c.database.length === 0 || c.database.length > MAX_DATABASE_LENGTH) {
+  // MySQL and MariaDB can connect without a database and pick one afterwards.
+  const databaseOptional = c.dbType === 'mysql' || c.dbType === 'mariadb'
+  if (typeof c.database !== 'string' || c.database.length > MAX_DATABASE_LENGTH || (c.database.length === 0 && !databaseOptional)) {
     throw new ValidationError('Database name is required')
   }
   if (c.ssl !== undefined && typeof c.ssl !== 'string') {
@@ -253,6 +262,22 @@ export function registerDatabaseHandlers(): void {
 
   ipcMain.handle('db:schema', async (event, rawId: unknown) => {
     return requireOwnedConn(event, rawId).getSchema()
+  })
+
+  ipcMain.handle('db:databases', async (event, rawId: unknown) => {
+    const conn = requireOwnedConn(event, rawId)
+    if (!conn.listDatabases) throw new ValidationError('This database type cannot list databases')
+    return conn.listDatabases()
+  })
+
+  ipcMain.handle('db:useDatabase', async (event, rawId: unknown, rawName: unknown) => {
+    const conn = requireOwnedConn(event, rawId)
+    const name = validateDatabaseName(rawName)
+    if (!conn.listDatabases || !conn.useDatabase) throw new ValidationError('This database type cannot switch databases')
+    // Only databases the server lists for this login, so a typo or a crafted
+    // name fails here instead of as a driver error mid-switch.
+    if (!(await conn.listDatabases()).includes(name)) throw new NotFoundError('Database')
+    await conn.useDatabase(name)
   })
 
   ipcMain.handle('db:tableInfo', async (event, rawId: unknown, table: unknown) => {

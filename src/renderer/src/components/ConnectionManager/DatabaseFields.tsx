@@ -2,6 +2,7 @@ import { FolderOpen } from 'lucide-react'
 import { FormField, FormInput, FormSelect, storedPasswordPlaceholder } from './FormControls'
 import { ipcErrorMessage } from '../../lib/format'
 import { useAppStore } from '../../store'
+import { isMysqlFamily } from '../../lib/dbSql'
 
 interface DatabaseFieldsProps {
   form: { dbType: string; databaseName: string; username: string; password: string; sslMode: string; filePath: string; authSource: string; mongoSrv: boolean }
@@ -96,6 +97,9 @@ export default function DatabaseFields({ form, set, isEditing, hasExistingPasswo
         <>
           <FormField label="Database Name">
             <FormInput placeholder="mydb" value={form.databaseName} onChange={(e) => set('databaseName', e.target.value)} />
+            {isMysqlFamily(form.dbType) && (
+              <p className="font-['Inter'] text-[11px] mt-1" style={{ color: 'var(--nox-text-3)' }}>Optional. Leave empty to list every database and pick one after connecting.</p>
+            )}
           </FormField>
           <FormField label="Username">
             <FormInput placeholder={form.dbType === 'mssql' ? 'sa' : 'postgres'} value={form.username} onChange={(e) => set('username', e.target.value)} />

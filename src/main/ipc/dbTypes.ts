@@ -26,6 +26,10 @@ export interface DbConnection {
   getSchema: () => Promise<DbSchema>
   /** Inserts all rows in one transaction; any failure rolls the whole import back. */
   insertRows: (table: string, columns: string[], rows: CellValue[][]) => Promise<number>
+  /** Databases on the server this login can see. Only engines that can switch database implement it. */
+  listDatabases?: () => Promise<string[]>
+  /** Points the connection at another database on the same server. */
+  useDatabase?: (name: string) => Promise<void>
 }
 
 export interface ForeignKey {
@@ -94,6 +98,7 @@ export interface ServerDbConfig {
   port: number
   username: string
   password?: string
+  /** Empty for MySQL and MariaDB means no database yet; one is picked after connecting. */
   database: string
   ssl?: SslMode
   /** Saved SSH connection to reach the server through; host and port are then resolved on that server. */

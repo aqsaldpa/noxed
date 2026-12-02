@@ -158,6 +158,48 @@ describe('table metadata and write results', () => {
   })
 })
 
+describe('mysql database switching', () => {
+  it('connects mysql without a database, but still requires one for postgres', async () => {
+    const mysql = (await import('mysql2/promise')).default
+    ;(mysql.createPool as Mock).mockReturnValue({
+      query: vi.fn(), getConnection: vi.fn().mockResolvedValue({ release: vi.fn() }), end: vi.fn().mockResolvedValue(undefined),
+    })
+    const id = (await handler('db:connect')(event, { dbType: 'mysql', host: 'db.example.com', port: 3306, username: 'u', database: '' })) as string
+    expect((mysql.createPool as Mock).mock.calls.at(-1)?.[0]).toMatchObject({ database: undefined })
+    expect(await handler('db:tables')(event, id)).toEqual([])
+    await expect(handler('db:connect')(event, { dbType: 'postgresql', host: 'db.example.com', port: 5432, username: 'u', database: '' }))
+      .rejects.toThrow('Database name is required')
+  })
+
+  it('lists the databases the server shows for this login', async () => {
+    const { id, query } = await connectMysql([[[{ Database: 'appdb' }, { Database: 'chatbot' }]]])
+    expect(await handler('db:databases')(event, id)).toEqual(['appdb', 'chatbot'])
+    expect(query).toHaveBeenLastCalledWith('SHOW DATABASES')
+  })
+
+  it('switches to a listed database through a fresh pool and retires the old one', async () => {
+    const { id } = await connectMysql([[[{ Database: 'appdb' }, { Database: 'chatbot' }]]])
+    const mysql = (await import('mysql2/promise')).default
+    const oldPool = (mysql.createPool as Mock).mock.results.at(-1)?.value as { end: Mock }
+    await handler('db:useDatabase')(event, id, 'chatbot')
+    expect((mysql.createPool as Mock).mock.calls.at(-1)?.[0]).toMatchObject({ database: 'chatbot' })
+    expect(oldPool.end).toHaveBeenCalled()
+  })
+
+  it('refuses databases the server does not list, and bad names', async () => {
+    const { id } = await connectMysql([[[{ Database: 'appdb' }]]])
+    await expect(handler('db:useDatabase')(event, id, 'secret')).rejects.toThrow('not found')
+    await expect(handler('db:useDatabase')(event, id, '')).rejects.toThrow('Invalid database name')
+    await expect(handler('db:useDatabase')(event, id, 'a\0b')).rejects.toThrow('Invalid database name')
+  })
+
+  it('says postgres cannot list or switch databases', async () => {
+    const id = await connectPg()
+    await expect(handler('db:databases')(event, id)).rejects.toThrow('cannot list databases')
+    await expect(handler('db:useDatabase')(event, id, 'other')).rejects.toThrow('cannot switch databases')
+  })
+})
+
 describe('schema for ER diagrams', () => {
   const col = (table_name: string, column_name: string) => ({ table_name, column_name, data_type: 'int', is_nullable: 'NO' })
 
